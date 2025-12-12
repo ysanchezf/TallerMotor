@@ -1,0 +1,44 @@
+{% extends "facturacion/base.html" %}
+{% block content %}
+<h3>Panel principal</h3>
+<div class="row mb-4">
+  <div class="col-md-4">
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title">Artículos</h5>
+        <p class="card-text display-6">{{ total_articulos }}</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title">Facturas</h5>
+        <p class="card-text display-6">{{ total_facturas }}</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h5>Últimas facturas</h5>
+<table class="table table-striped">
+  <thead>
+    <tr>
+      <th>Número</th>
+      <th>Fecha</th>
+      <th>Cliente</th>
+      <th>Total</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for f in facturas_recientes %}
+    <tr>
+      <td><a href="{% url 'facturacion:factura_detalle' f.pk %}">{{ f.numero }}</a></td>
+      <td>{{ f.fecha }}</td>
+      <td>{{ f.cliente }}</td>
+      <td>{{ f.total }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

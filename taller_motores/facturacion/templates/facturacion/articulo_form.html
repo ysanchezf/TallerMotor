@@ -1,0 +1,39 @@
+{% extends "facturacion/base.html" %}
+{% block content %}
+<h3>Nueva factura</h3>
+
+<form method="post">
+  {% csrf_token %}
+
+  <h5>Datos del cliente</h5>
+  <div class="row">
+    <div class="col-md-6">
+      {{ cliente_form.as_p }}
+    </div>
+  </div>
+
+  <h5>Artículos</h5>
+  {{ formset.management_form }}
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Artículo</th>
+        <th>Cantidad</th>
+        <th>Precio unitario</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for form in formset %}
+        <tr>
+          <td>{{ form.articulo }}</td>
+          <td>{{ form.cantidad }}</td>
+          <td>{{ form.precio_unitario }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <button class="btn btn-primary" type="submit">Guardar factura</button>
+  <a href="{% url 'facturacion:articulos_list' %}" class="btn btn-secondary">Cancelar</a>
+</form>
+{% endblock %}
