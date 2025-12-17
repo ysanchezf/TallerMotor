@@ -1,13 +1,44 @@
 from django.db import models
-from django.contrib.auth.models import User
 from django.utils import timezone
 
 
-class Cliente(models.Model):
-    nombre = models.CharField(max_length=200)
-    cedula_rnc = models.CharField(max_length=50, blank=True, null=True)
-    telefono = models.CharField(max_length=50, blank=True, null=True)
+class Categoria(models.Model):
+    nombre = models.CharField(max_length=100, unique=True)
+    descripcion = models.TextField(blank=True, null=True)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Proveedor(models.Model):
+    nombre = models.CharField(max_length=150, unique=True)
+    rnc = models.CharField(max_length=20, blank=True, null=True)
+    telefono = models.CharField(max_length=30, blank=True, null=True)
+    email = models.EmailField(blank=True, null=True)
     direccion = models.TextField(blank=True, null=True)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Cliente(models.Model):
+    nombre = models.CharField(max_length=150)
+    rnc = models.CharField(max_length=20, blank=True, null=True)
+    telefono = models.CharField(max_length=30, blank=True, null=True)
+    direccion = models.TextField(blank=True, null=True)
+    email = models.EmailField(blank=True, null=True)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nombre"]
 
     def __str__(self):
         return self.nombre
@@ -17,57 +48,103 @@ class Articulo(models.Model):
     codigo = models.CharField(max_length=50, unique=True)
     nombre = models.CharField(max_length=200)
     descripcion = models.TextField(blank=True, null=True)
-    precio_venta = models.DecimalField(max_digits=10, decimal_places=2)
-    stock = models.IntegerField(default=0)  # <- cantidad disponible
+
+    categoria = models.ForeignKey(
+        Categoria, on_delete=models.SET_NULL, blank=True, null=True, related_name="articulos"
+    )
+    proveedor = models.ForeignKey(
+        Proveedor, on_delete=models.SET_NULL, blank=True, null=True, related_name="articulos"
+    )
+
+    costo = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    precio = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    stock = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    stock_minimo = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
     activo = models.BooleanField(default=True)
+    creado = models.DateTimeField(auto_now_add=True)
+    actualizado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["nombre"]
 
     def __str__(self):
-        # Esto se verá en el combo de "Artículo" en la factura
-        return f"{self.nombre} (stock: {self.stock})"
+        return f"{self.codigo} - {self.nombre}"
 
+
+class Factura(models.Model):
+    ESTADO_CHOICES = (
+        ("BORRADOR", "Borrador"),
+        ("EMITIDA", "Emitida"),
+        ("ANULADA", "Anulada"),
+    )
+
+    numero = models.CharField(max_length=50, unique=True)
+    fecha = models.DateField(default=timezone.now)
+    cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name="facturas")
+
+    estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default="EMITIDA")
+
+    subtotal = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    descuento = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    itbis = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+
+    observaciones = models.TextField(blank=True, null=True)
+
+    anulada = models.BooleanField(default=False)
+    anulada_por = models.CharField(max_length=150, blank=True, null=True)
+    anulada_en = models.DateTimeField(blank=True, null=True)
+    motivo_anulacion = models.TextField(blank=True, null=True)
+
+    creado = models.DateTimeField(auto_now_add=True)
+    actualizado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-fecha", "-id"]
+
+    def __str__(self):
+        return self.numero
+
+
+class DetalleFactura(models.Model):
+    factura = models.ForeignKey(Factura, on_delete=models.CASCADE, related_name="detalles")
+    articulo = models.ForeignKey(Articulo, on_delete=models.PROTECT, related_name="detalles_factura")
+
+    cantidad = models.DecimalField(max_digits=12, decimal_places=2, default=1)
+    precio = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    descuento_linea = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+
+    def __str__(self):
+        return f"{self.factura.numero} - {self.articulo.nombre}"
 
 
 class MovimientoInventario(models.Model):
     TIPO_CHOICES = (
-        ('ENTRADA', 'Entrada'),
-        ('SALIDA', 'Salida'),
-        ('AJUSTE', 'Ajuste'),
+        ("ENTRADA", "Entrada"),
+        ("SALIDA", "Salida"),
+        ("AJUSTE", "Ajuste"),
+        ("DEVOLUCION", "Devolución"),
     )
-    articulo = models.ForeignKey(Articulo, on_delete=models.CASCADE)
-    tipo = models.CharField(max_length=10, choices=TIPO_CHOICES)
-    cantidad = models.IntegerField()
-    fecha = models.DateTimeField(default=timezone.now)
-    usuario = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
-    nota = models.CharField(max_length=255, blank=True, null=True)
+
+    articulo = models.ForeignKey(Articulo, on_delete=models.PROTECT, related_name="movimientos")
+    tipo = models.CharField(max_length=20, choices=TIPO_CHOICES)
+    cantidad = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    stock_anterior = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    stock_nuevo = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    referencia = models.CharField(max_length=100, blank=True, null=True)  # ejemplo: FACT-0001
+    comentario = models.TextField(blank=True, null=True)
+
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-creado", "-id"]
 
     def __str__(self):
         return f"{self.tipo} - {self.articulo} - {self.cantidad}"
-
-
-class Factura(models.Model):
-    numero = models.CharField(max_length=20, unique=True)
-    fecha = models.DateTimeField(default=timezone.now)
-    cliente = models.ForeignKey(Cliente, on_delete=models.SET_NULL, null=True, blank=True)
-    usuario = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
-    total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    anulada = models.BooleanField(default=False)
-
-    def __str__(self):
-        return f"Factura {self.numero}"
-
-    def recalcular_total(self):
-        total = sum(det.subtotal for det in self.detallefactura_set.all())
-        self.total = total
-        self.save()
-
-
-class DetalleFactura(models.Model):
-    factura = models.ForeignKey(Factura, on_delete=models.CASCADE)
-    articulo = models.ForeignKey(Articulo, on_delete=models.PROTECT)
-    cantidad = models.IntegerField()
-    precio_unitario = models.DecimalField(max_digits=10, decimal_places=2)
-    subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-
-    def save(self, *args, **kwargs):
-        self.subtotal = self.cantidad * self.precio_unitario
-        super().save(*args, **kwargs)

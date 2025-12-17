@@ -1,49 +1,359 @@
 {% extends "facturacion/base.html" %}
+
 {% block content %}
-<div class="d-flex justify-content-between mb-3">
-  <h3>Factura {{ factura.numero }}</h3>
-  <div>
-    {% if not factura.anulada %}
-      <a href="{% url 'facturacion:factura_anular' factura.pk %}" class="btn btn-danger"
-         onclick="return confirm('¿Seguro que deseas anular esta factura?')">
-        Anular
-      </a>
-    {% endif %}
-    <button class="btn btn-secondary" onclick="window.print()">Imprimir</button>
+<div class="row no-print mb-3">
+  <div class="col-12">
+    <div class="d-flex justify-content-between align-items-center">
+      <h3>
+        <i class="bi bi-receipt"></i> Factura {{ factura.numero }}
+        {% if factura.anulada %}
+          <span class="badge bg-danger">ANULADA</span>
+        {% else %}
+          <span class="badge bg-success">VIGENTE</span>
+        {% endif %}
+      </h3>
+      <div class="btn-group">
+        <a href="{% url 'facturacion:facturas_list' %}" class="btn btn-secondary">
+          <i class="bi bi-arrow-left"></i> Volver
+        </a>
+        {% if not factura.anulada %}
+          {% if user.is_staff or user.is_superuser %}
+            <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#anularModal">
+              <i class="bi bi-x-circle"></i> Anular Factura
+            </button>
+          {% endif %}
+          <button type="button" class="btn btn-info" data-bs-toggle="modal" data-bs-target="#emailModal">
+            <i class="bi bi-envelope"></i> Enviar por Email
+          </button>
+        {% endif %}
+        <button class="btn btn-primary" onclick="window.print()">
+          <i class="bi bi-printer"></i> Imprimir
+        </button>
+      </div>
+    </div>
   </div>
 </div>
 
-<p><strong>Fecha:</strong> {{ factura.fecha }}</p>
-<p><strong>Cliente:</strong> {{ factura.cliente }}</p>
-<p><strong>Atendido por:</strong> {{ factura.usuario }}</p>
-{% if factura.anulada %}
-  <p class="text-danger"><strong>FACTURA ANULADA</strong></p>
-{% endif %}
+<!-- Factura -->
+<div class="card">
+  <div class="card-body" id="factura-contenido">
+    <!-- Encabezado -->
+    <div class="row mb-4">
+      <div class="col-md-6">
+        <h2 class="text-primary">
+          <i class="bi bi-gear-fill"></i> Taller Motores
+        </h2>
+        <p class="mb-1">Sistema de Gestión</p>
+        <p class="mb-1"><i class="bi bi-telephone"></i> (809) 000-0000</p>
+        <p class="mb-1"><i class="bi bi-envelope"></i> info@tallermotores.com</p>
+      </div>
+      <div class="col-md-6 text-end">
+        <h3 class="text-muted">FACTURA</h3>
+        <p class="mb-1"><strong>No.:</strong> {{ factura.numero }}</p>
+        <p class="mb-1"><strong>Fecha:</strong> {{ factura.fecha|date:"d/m/Y h:i A" }}</p>
+        {% if factura.anulada %}
+          <div class="alert alert-danger mt-2">
+            <strong>FACTURA ANULADA</strong><br>
+            <small>{{ factura.fecha_anulacion|date:"d/m/Y h:i A" }}</small>
+            {% if factura.motivo_anulacion %}
+              <br><small>Motivo: {{ factura.motivo_anulacion }}</small>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
 
-<table class="table table-bordered">
-  <thead>
-    <tr>
-      <th>Artículo</th>
-      <th>Cantidad</th>
-      <th>Precio unitario</th>
-      <th>Subtotal</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for det in factura.detallefactura_set.all %}
-      <tr>
-        <td>{{ det.articulo.nombre }}</td>
-        <td>{{ det.cantidad }}</td>
-        <td>{{ det.precio_unitario }}</td>
-        <td>{{ det.subtotal }}</td>
-      </tr>
-    {% endfor %}
-  </tbody>
-  <tfoot>
-    <tr>
-      <th colspan="3" class="text-end">Total</th>
-      <th>{{ factura.total }}</th>
-    </tr>
-  </tfoot>
-</table>
+    <hr>
+
+    <!-- Información del cliente -->
+    <div class="row mb-4">
+      <div class="col-md-6">
+        <h5 class="text-primary mb-3">Datos del Cliente</h5>
+        <table class="table table-sm table-borderless">
+          <tr>
+            <td width="100"><strong>Nombre:</strong></td>
+            <td>{{ factura.cliente.nombre|default:"Cliente General" }}</td>
+          </tr>
+          {% if factura.cliente.cedula_rnc %}
+          <tr>
+            <td><strong>Cédula/RNC:</strong></td>
+            <td>{{ factura.cliente.cedula_rnc }}</td>
+          </tr>
+          {% endif %}
+          {% if factura.cliente.telefono %}
+          <tr>
+            <td><strong>Teléfono:</strong></td>
+            <td>{{ factura.cliente.telefono }}</td>
+          </tr>
+          {% endif %}
+          {% if factura.cliente.direccion %}
+          <tr>
+            <td><strong>Dirección:</strong></td>
+            <td>{{ factura.cliente.direccion }}</td>
+          </tr>
+          {% endif %}
+        </table>
+      </div>
+      <div class="col-md-6">
+        <h5 class="text-primary mb-3">Información Adicional</h5>
+        <table class="table table-sm table-borderless">
+          <tr>
+            <td width="120"><strong>Atendido por:</strong></td>
+            <td>{{ factura.usuario.get_full_name|default:factura.usuario.username }}</td>
+          </tr>
+          <tr>
+            <td><strong>Forma de pago:</strong></td>
+            <td>Efectivo</td>
+          </tr>
+        </table>
+        {% if factura.observaciones %}
+          <div class="alert alert-info mt-2">
+            <strong>Observaciones:</strong><br>
+            {{ factura.observaciones }}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Detalle de artículos -->
+    <h5 class="text-primary mb-3">Detalle de Productos/Servicios</h5>
+    <div class="table-responsive mb-4">
+      <table class="table table-bordered">
+        <thead class="table-dark">
+          <tr>
+            <th width="50">#</th>
+            <th>Descripción</th>
+            <th width="100" class="text-center">Cantidad</th>
+            <th width="120" class="text-end">Precio Unit.</th>
+            <th width="100" class="text-end">Descuento</th>
+            <th width="120" class="text-end">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for detalle in detalles %}
+            <tr>
+              <td class="text-center">{{ forloop.counter }}</td>
+              <td>
+                <strong>{{ detalle.articulo.nombre }}</strong>
+                {% if detalle.articulo.descripcion %}
+                  <br><small class="text-muted">{{ detalle.articulo.descripcion|truncatewords:15 }}</small>
+                {% endif %}
+              </td>
+              <td class="text-center">{{ detalle.cantidad }}</td>
+              <td class="text-end">RD$ {{ detalle.precio_unitario|floatformat:2 }}</td>
+              <td class="text-end">
+                {% if detalle.descuento_linea > 0 %}
+                  RD$ {{ detalle.descuento_linea|floatformat:2 }}
+                {% else %}
+                  -
+                {% endif %}
+              </td>
+              <td class="text-end"><strong>RD$ {{ detalle.subtotal|floatformat:2 }}</strong></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Totales -->
+    <div class="row">
+      <div class="col-md-7">
+        <div class="border rounded p-3 bg-light">
+          <h6 class="text-primary mb-3">Información de Pago</h6>
+          <p class="mb-1"><i class="bi bi-cash"></i> Efectivo</p>
+          <p class="mb-1"><i class="bi bi-credit-card"></i> Tarjeta de crédito/débito</p>
+          <p class="mb-0"><i class="bi bi-bank"></i> Transferencia bancaria</p>
+        </div>
+      </div>
+      <div class="col-md-5">
+        <table class="table table-sm">
+          <tr>
+            <td class="text-end"><strong>Subtotal:</strong></td>
+            <td class="text-end" width="150">RD$ {{ factura.subtotal|floatformat:2 }}</td>
+          </tr>
+          <tr>
+            <td class="text-end"><strong>ITBIS (18%):</strong></td>
+            <td class="text-end">RD$ {{ factura.itbis|floatformat:2 }}</td>
+          </tr>
+          {% if factura.descuento > 0 %}
+          <tr>
+            <td class="text-end"><strong>Descuento:</strong></td>
+            <td class="text-end text-danger">-RD$ {{ factura.descuento|floatformat:2 }}</td>
+          </tr>
+          {% endif %}
+          <tr class="table-dark">
+            <td class="text-end"><h5 class="mb-0">TOTAL:</h5></td>
+            <td class="text-end"><h5 class="mb-0 text-success">RD$ {{ factura.total|floatformat:2 }}</h5></td>
+          </tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- Pie de factura -->
+    <hr class="mt-4">
+    <div class="row mt-4">
+      <div class="col-12 text-center">
+        <p class="mb-1"><strong>¡Gracias por su preferencia!</strong></p>
+        <p class="text-muted small mb-0">
+          Esta factura fue generada electrónicamente y es válida sin firma ni sello.
+        </p>
+        <p class="text-muted small">
+          Para cualquier consulta o reclamo, contacte al (809) 000-0000
+        </p>
+      </div>
+    </div>
+
+    <div class="row mt-3 no-print">
+      <div class="col-12">
+        <div class="alert alert-info">
+          <i class="bi bi-info-circle"></i>
+          <strong>Nota:</strong> Esta factura incluye el ITBIS (Impuesto sobre Transferencias de Bienes Industrializados y Servicios) 
+          correspondiente al 18% del subtotal.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Información adicional para el sistema -->
+<div class="row mt-4 no-print">
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header bg-white">
+        <h6 class="mb-0"><i class="bi bi-info-circle"></i> Información del Sistema</h6>
+      </div>
+      <div class="card-body">
+        <p class="mb-1"><strong>Total de items:</strong> {{ detalles.count }}</p>
+        <p class="mb-1"><strong>Unidades vendidas:</strong> {{ factura.cantidad_items }}</p>
+        <p class="mb-1"><strong>Fecha de creación:</strong> {{ factura.fecha|date:"d/m/Y h:i:s A" }}</p>
+        {% if factura.anulada %}
+          <p class="mb-1 text-danger"><strong>Estado:</strong> ANULADA</p>
+          <p class="mb-1"><strong>Anulada por:</strong> {{ factura.usuario_anulacion }}</p>
+          <p class="mb-0"><strong>Fecha anulación:</strong> {{ factura.fecha_anulacion|date:"d/m/Y h:i:s A" }}</p>
+        {% else %}
+          <p class="mb-0 text-success"><strong>Estado:</strong> VIGENTE</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal para anular factura -->
+<div class="modal fade" id="anularModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title">
+          <i class="bi bi-exclamation-triangle"></i> Anular Factura
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" action="{% url 'facturacion:factura_anular' factura.pk %}">
+        {% csrf_token %}
+        <div class="modal-body">
+          <div class="alert alert-warning">
+            <strong>¡Atención!</strong> Esta acción devolverá todos los artículos al inventario y no se puede deshacer.
+          </div>
+          
+          <p><strong>Factura:</strong> {{ factura.numero }}</p>
+          <p><strong>Total:</strong> RD$ {{ factura.total|floatformat:2 }}</p>
+          <p><strong>Cliente:</strong> {{ factura.cliente.nombre|default:"Sin cliente" }}</p>
+          
+          <div class="mb-3">
+            <label for="motivo" class="form-label">Motivo de anulación <span class="text-danger">*</span></label>
+            <textarea name="motivo" id="motivo" class="form-control" rows="3" required 
+                      placeholder="Explique el motivo de la anulación..."></textarea>
+          </div>
+          
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="confirmarAnulacion" required>
+            <label class="form-check-label" for="confirmarAnulacion">
+              Confirmo que deseo anular esta factura
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-danger">
+            <i class="bi bi-x-circle"></i> Anular Factura
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal para enviar por email -->
+<div class="modal fade" id="emailModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-info text-white">
+        <h5 class="modal-title">
+          <i class="bi bi-envelope"></i> Enviar Factura por Email
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" action="{% url 'facturacion:factura_enviar_email' factura.pk %}">
+        {% csrf_token %}
+        <div class="modal-body">
+          <p class="text-muted">Se enviará la factura {{ factura.numero }} al correo del cliente.</p>
+          
+          <div class="mb-3">
+            <label for="email_destinatario" class="form-label">Correo del destinatario <span class="text-danger">*</span></label>
+            <input type="email" name="email_destinatario" id="email_destinatario" class="form-control" 
+                   value="{{ factura.cliente.email|default:'' }}" required 
+                   placeholder="cliente@ejemplo.com">
+            <small class="text-muted">Se enviará una copia de la factura en formato PDF</small>
+          </div>
+          
+          <div class="mb-3">
+            <label for="mensaje_adicional" class="form-label">Mensaje adicional (opcional)</label>
+            <textarea name="mensaje_adicional" id="mensaje_adicional" class="form-control" rows="3"
+                      placeholder="Agregue un mensaje personalizado..."></textarea>
+          </div>
+          
+          <div class="alert alert-info mb-0">
+            <small>
+              <i class="bi bi-info-circle"></i>
+              La factura se enviará como archivo PDF adjunto con todos los detalles de la compra.
+            </small>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-info">
+            <i class="bi bi-send"></i> Enviar Email
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  @media print {
+    body {
+      background-color: white;
+    }
+    
+    .card {
+      border: none;
+      box-shadow: none;
+    }
+    
+    .table {
+      font-size: 12px;
+    }
+    
+    .text-primary {
+      color: #000 !important;
+    }
+    
+    .bg-light {
+      background-color: #f8f9fa !important;
+    }
+  }
+</style>
 {% endblock %}
